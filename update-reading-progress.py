@@ -39,16 +39,26 @@ def speed(row):
         return 0.0
 
 
+def canonical_class(label):
+    """Fold Xreading's variant names for one class into a single label.
+
+    Since the Nov 20 export, Junior College students come through as
+    "Junior College Spring 2026, Junior College 2026" -- both are the same class.
+    """
+    if label.casefold().startswith("junior college"):
+        return "Junior College 2026"
+    return label
+
+
 def class_labels(row):
     """De-duplicated, whitespace-normalized list of a student's class name(s).
 
-    The Xreading export sometimes repeats the same class (dedup handles that)
-    and sometimes lists genuinely different classes for a dual-enrolled
-    student -- callers decide what to do with more than one label.
+    Since the Nov 20 export Xreading lists every class twice ("Nursing English 1,
+    Nursing English 1"); dedup handles that. Callers use the first label.
     """
     labels, seen = [], set()
     for part in (row.get("Classes") or "").split(","):
-        label = " ".join(part.split())
+        label = canonical_class(" ".join(part.split()))
         key = label.casefold()
         if label and key not in seen:
             seen.add(key)
@@ -85,13 +95,13 @@ def main():
         }
 
     # Cohort first, then each normalized class label sorted alphabetically.
-    # A student enrolled in more than one real class only counts in the "All
-    # classes" cohort below -- a per-class bucket for them would be a group
-    # of one, which exposes their individual count to anyone who selects it.
+    # Each student counts in the first class listed, so a dual-enrolled student
+    # never creates a combined "A, B" bucket (a group of one would expose their
+    # individual count to anyone who selects it).
     by_class = {}
     for r in kept:
         labels = class_labels(r)
-        if len(labels) == 1:
+        if labels:
             by_class.setdefault(labels[0], []).append(r)
     groups = {"All classes": stats_for(kept)}
     for cls in sorted(by_class):
